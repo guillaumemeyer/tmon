@@ -28,6 +28,8 @@ func agentFullName(label string) string {
 		return "OpenClaw"
 	case "Prime":
 		return "Prime Agent"
+	case "OpenCode":
+		return "OpenCode"
 	default:
 		return label
 	}
@@ -63,6 +65,8 @@ func agentIdentityColor(label string) string {
 		return "#FB7185"
 	case "Prime":
 		return "#8B5CF6"
+	case "OpenCode":
+		return "#F59E0B"
 	default:
 		return ""
 	}

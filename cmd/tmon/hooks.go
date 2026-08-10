@@ -23,6 +23,9 @@ var hermesApprovalScript string
 //go:embed hooks/tmon-prime.ts
 var primeExtensionTemplate string
 
+//go:embed hooks/tmon-opencode.ts
+var opencodePluginTemplate string
+
 // cmdHooks manages opt-in hook installation for HOOKS-tier agents. Hooks
 // give tmon authoritative state for agents that do not expose a readable
 // state file (Claude Code, Codex, Cursor, Copilot, Windsurf, Hermes
@@ -47,6 +50,9 @@ func cmdHooks(args []string) int {
 		if args[1] == "prime" {
 			return primeHooksInstall()
 		}
+		if args[1] == "opencode" {
+			return opencodeHooksInstall()
+		}
 		return hooksInstall(args[1])
 	case "auto":
 		return hooksAuto()
@@ -60,6 +66,9 @@ func cmdHooks(args []string) int {
 		}
 		if args[1] == "prime" {
 			return primeHooksRemove()
+		}
+		if args[1] == "opencode" {
+			return opencodeHooksRemove()
 		}
 		return hooksRemove(args[1])
 	case "status":
@@ -85,7 +94,7 @@ Usage:
                                @tmon-auto-hooks is on; default is off)
   tmon hooks status            Show which agents have hooks installed
 
-Supported agents: claude codex cursor copilot windsurf grok hermes prime
+Supported agents: claude codex cursor copilot windsurf grok hermes prime opencode
 `
 
 // hookTarget describes one installable agent's hook wiring.
@@ -503,11 +512,11 @@ func hooksRemoveDir(target *hookTarget) int {
 
 // hooksStatus reports which agents have tmon hooks installed.
 func hooksStatus() int {
-	names := make([]string, 0, len(hookTargets)+2)
+	names := make([]string, 0, len(hookTargets)+3)
 	for n := range hookTargets {
 		names = append(names, n)
 	}
-	names = append(names, "hermes", "prime")
+	names = append(names, "hermes", "prime", "opencode")
 	sort.Strings(names)
 	for _, name := range names {
 		if name == "hermes" {
@@ -520,6 +529,14 @@ func hooksStatus() int {
 		}
 		if name == "prime" {
 			if primeHooksInstalled() {
+				fmt.Printf("%-8s installed\n", name)
+			} else {
+				fmt.Printf("%-8s not installed\n", name)
+			}
+			continue
+		}
+		if name == "opencode" {
+			if opencodeHooksInstalled() {
 				fmt.Printf("%-8s installed\n", name)
 			} else {
 				fmt.Printf("%-8s not installed\n", name)
@@ -547,11 +564,11 @@ func hooksStatus() int {
 // agents already configured are skipped silently, so a steady-state tmux
 // reload prints nothing.
 func hooksAuto() int {
-	names := make([]string, 0, len(hookTargets)+2)
+	names := make([]string, 0, len(hookTargets)+3)
 	for n := range hookTargets {
 		names = append(names, n)
 	}
-	names = append(names, "hermes", "prime")
+	names = append(names, "hermes", "prime", "opencode")
 	sort.Strings(names)
 
 	var installed, skipped []string
@@ -581,6 +598,21 @@ func hooksAuto() int {
 			}
 			if primeHooksInstall() != 0 {
 				skipped = append(skipped, name) // primeHooksInstall already printed the error
+				continue
+			}
+			installed = append(installed, name)
+			continue
+		}
+		if name == "opencode" {
+			if opencodeHooksInstalled() {
+				continue
+			}
+			if !opencodeAgentPresent() {
+				skipped = append(skipped, name)
+				continue
+			}
+			if opencodeHooksInstall() != 0 {
+				skipped = append(skipped, name) // opencodeHooksInstall already printed the error
 				continue
 			}
 			installed = append(installed, name)
@@ -1004,6 +1036,106 @@ func primeHooksRemove() int {
 		fmt.Printf("tmon: removed prime hooks from %s\n", extPath)
 	} else {
 		fmt.Println("tmon: no prime hooks were installed")
+	}
+	return 0
+}
+
+// ─── OpenCode plugin hook (auto-loaded .ts) ─────────────────────────────────
+
+// opencodePluginDir returns the OpenCode global plugin directory
+// (~/.config/opencode/plugins), honoring OPENCODE_CONFIG_DIR. OpenCode
+// auto-loads every *.ts in the plugins dir at startup, so no config merge
+// or backup is needed — install and remove are plain write/delete of the
+// one plugin file.
+func opencodePluginDir() string {
+	if d := os.Getenv("OPENCODE_CONFIG_DIR"); d != "" {
+		return filepath.Join(d, "plugins")
+	}
+	h, err := userHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(h, ".config", "opencode", "plugins")
+}
+
+// opencodePluginPath is the single auto-discovered plugin file tmon owns.
+func opencodePluginPath() string {
+	return filepath.Join(opencodePluginDir(), "tmon-opencode.ts")
+}
+
+func opencodeHooksInstalled() bool {
+	_, err := os.Stat(opencodePluginPath())
+	return err == nil
+}
+
+func opencodeAgentPresent() bool {
+	if p, err := exec.LookPath("opencode"); err == nil && p != "" {
+		return true
+	}
+	if d := opencodePluginDir(); d != "" {
+		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+func opencodeHooksInstall() int {
+	cfg := config.FromEnv()
+	pluginPath := opencodePluginPath()
+	stateDir := filepath.Join(cfg.HookStateDir, "opencode")
+
+	if err := os.MkdirAll(filepath.Dir(pluginPath), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "tmon: hooks install opencode:", err)
+		return 1
+	}
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "tmon: hooks install opencode:", err)
+		return 1
+	}
+	// JSON-marshal the state dir so the TS string literal is escaped
+	// correctly for any path (spaces, quotes, backslashes).
+	literal, err := json.Marshal(stateDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "tmon: hooks install opencode:", err)
+		return 1
+	}
+	content := strings.ReplaceAll(opencodePluginTemplate, "__TMON_HOOK_STATE_DIR__", string(literal))
+	if err := os.WriteFile(pluginPath, []byte(content), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "tmon: hooks install opencode:", err)
+		return 1
+	}
+	fmt.Printf("tmon: installed opencode hooks\n  plugin: %s\n  state:  %s\n", pluginPath, stateDir)
+	fmt.Println("Restart opencode for the plugin to load.")
+	return 0
+}
+
+func opencodeHooksRemove() int {
+	cfg := config.FromEnv()
+	removed := false
+
+	pluginPath := opencodePluginPath()
+	if _, err := os.Stat(pluginPath); err == nil {
+		if err := os.Remove(pluginPath); err != nil {
+			fmt.Fprintln(os.Stderr, "tmon: hooks remove opencode:", err)
+			return 1
+		}
+		removed = true
+	}
+	// Drop the tmon-owned hook state (stale files are useless without the
+	// plugin). The path is tmon's own under HookStateDir.
+	stateDir := filepath.Join(cfg.HookStateDir, "opencode")
+	if fi, err := os.Stat(stateDir); err == nil && fi.IsDir() {
+		if err := os.RemoveAll(stateDir); err != nil {
+			fmt.Fprintln(os.Stderr, "tmon: hooks remove opencode:", err)
+			return 1
+		}
+		removed = true
+	}
+	if removed {
+		fmt.Printf("tmon: removed opencode hooks from %s\n", pluginPath)
+	} else {
+		fmt.Println("tmon: no opencode hooks were installed")
 	}
 	return 0
 }

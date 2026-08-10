@@ -216,6 +216,81 @@ func TestPrimeHooksCustomAgentDir(t *testing.T) {
 	}
 }
 
+// ─── OpenCode plugin hook ───────────────────────────────────────────────────
+
+func TestOpenCodePluginTemplatePlaceholder(t *testing.T) {
+	if got := strings.Count(opencodePluginTemplate, "__TMON_HOOK_STATE_DIR__"); got != 1 {
+		t.Fatalf("template has %d placeholders, want exactly 1", got)
+	}
+}
+
+func TestOpenCodeHooksInstallRemoveEndToEnd(t *testing.T) {
+	home, plugin := testHooksEnv(t)
+	ext := filepath.Join(home, ".config", "opencode", "plugins", "tmon-opencode.ts")
+	state := filepath.Join(plugin, "state", "hooks", "opencode")
+
+	if code := opencodeHooksInstall(); code != 0 {
+		t.Fatalf("opencodeHooksInstall = %d, want 0", code)
+	}
+	if _, err := os.Stat(ext); err != nil {
+		t.Fatalf("plugin not written: %v", err)
+	}
+	data, err := os.ReadFile(ext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The state dir must be baked in as a JSON string literal exactly once
+	// (quotes from the JSON marshal, not doubled template quotes).
+	if !strings.Contains(string(data), "const STATE_DIR = \""+state+"\";") {
+		t.Errorf("state dir not baked in as a string literal; want `const STATE_DIR = %q;`\n%s", state, data)
+	}
+	if !opencodeHooksInstalled() {
+		t.Error("opencodeHooksInstalled = false after install")
+	}
+
+	// Idempotent reinstall.
+	if code := opencodeHooksInstall(); code != 0 {
+		t.Fatalf("reinstall = %d, want 0", code)
+	}
+
+	// Remove deletes the plugin and the tmon-owned state dir.
+	if code := opencodeHooksRemove(); code != 0 {
+		t.Fatalf("opencodeHooksRemove = %d, want 0", code)
+	}
+	if _, err := os.Stat(ext); !os.IsNotExist(err) {
+		t.Errorf("plugin still present after remove: %v", err)
+	}
+	if opencodeHooksInstalled() {
+		t.Error("opencodeHooksInstalled = true after remove")
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Errorf("state dir still present after remove: %v", err)
+	}
+
+	// Remove again is a no-op success.
+	if code := opencodeHooksRemove(); code != 0 {
+		t.Fatalf("second remove = %d, want 0", code)
+	}
+}
+
+func TestOpenCodeHooksCustomConfigDir(t *testing.T) {
+	home, _ := testHooksEnv(t)
+	_ = home
+	configDir := filepath.Join(t.TempDir(), "opencode-config")
+	t.Setenv("OPENCODE_CONFIG_DIR", configDir)
+
+	if code := opencodeHooksInstall(); code != 0 {
+		t.Fatalf("opencodeHooksInstall = %d, want 0", code)
+	}
+	ext := filepath.Join(configDir, "plugins", "tmon-opencode.ts")
+	if _, err := os.Stat(ext); err != nil {
+		t.Errorf("plugin not written to OPENCODE_CONFIG_DIR: %v", err)
+	}
+	if code := opencodeHooksRemove(); code != 0 {
+		t.Fatalf("opencodeHooksRemove = %d, want 0", code)
+	}
+}
+
 func TestStripJSONCPreservesURLs(t *testing.T) {
 	in := `{
   // copilot settings
@@ -292,6 +367,7 @@ func TestHooksAutoInstallsPresentAgents(t *testing.T) {
 	fakeBinary(t, bin, "cursor-agent")
 	fakeBinary(t, bin, "grok")
 	fakeBinary(t, bin, "prime-agent")
+	fakeBinary(t, bin, "opencode")
 	t.Setenv("PATH", bin)
 
 	// copilot has no binary here but its config file exists.
@@ -311,6 +387,9 @@ func TestHooksAutoInstallsPresentAgents(t *testing.T) {
 	}
 	if !primeHooksInstalled() {
 		t.Error("prime hooks not installed by auto (prime-agent on PATH)")
+	}
+	if !opencodeHooksInstalled() {
+		t.Error("opencode hooks not installed by auto (opencode on PATH)")
 	}
 	if ok, _ := hooksInstalled(&copilotTarget); !ok {
 		t.Error("copilot hooks not installed by auto (config file present)")

@@ -35,6 +35,7 @@ type Record struct {
 	Title   string       // optional session/conversation title, e.g. a Grok generated_title
 	Profile string       // optional agent profile (Hermes multi-home), shown as "Hermes - <profile>"
 	Usage   agent.Usage  // token usage stats for the dashboard; zero = unknown
+	Model   string       // optional model id (opencode), used to size the context window
 }
 
 // Connector is one agent's authoritative state source.
@@ -75,6 +76,7 @@ var Registry = []Connector{
 	OpenClaw{},
 	Aider{},
 	Prime{},
+	OpenCode{},
 }
 
 // Collect probes the enabled connectors and returns their fresh, alive

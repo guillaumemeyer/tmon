@@ -35,7 +35,7 @@ dashboard — or just **click the status bar indicator**.
 - 🩺 **`tmon doctor`** — one command that checks everything and explains itself in plain text (or JSON, for the CI crowd). Inside the dashboard, press `d` for the same report as a popin — scrollable, with `r` to re-run.
 - 📐 **Fit-to-width preview** — press `f` inside the dashboard to wrap long captured lines to the preview width instead of cutting them at the edge. The choice persists.
 - 💬 **Message agents** — select an agent and press `s` to type it a message in the dashboard: `Enter` sends it to the agent's pane, `alt+enter` starts a new line, `esc` discards the draft. On Kitty-capable terminals with extended keys enabled, `shift+enter` also starts a new line.
-- 🤖 **12 agents and counting** — Grok Build, Claude Code, Codex CLI, Cursor, Cline, Aider, Copilot, CodeBuddy, Windsurf, Hermes Agent, OpenClaw, Prime Agent.
+- 🤖 **13 agents and counting** — Grok Build, Claude Code, Codex CLI, Cursor, Cline, Aider, Copilot, CodeBuddy, Windsurf, Hermes Agent, OpenClaw, Prime Agent, OpenCode.
 
 
 ## Install
@@ -68,15 +68,15 @@ tmon is a fleet manager, not a petting zoo.
 
 ## Supported agents
 
-tmon watches the whole zoo out of the box — **12 agents**:
+tmon watches the whole zoo out of the box — **13 agents**:
 
-🤖 Grok Build · ✳️ Claude Code · 🧩 Codex CLI · 🖱️ Cursor · 🧶 Cline · 🦆 Aider · ✨ GitHub Copilot · 🐾 CodeBuddy · 🌊 Windsurf · 👟 Hermes Agent · 🦀 OpenClaw · 🛰️ Prime Agent
+🤖 Grok Build · ✳️ Claude Code · 🧩 Codex CLI · 🖱️ Cursor · 🧶 Cline · 🦆 Aider · ✨ GitHub Copilot · 🐾 CodeBuddy · 🌊 Windsurf · 👟 Hermes Agent · 🦀 OpenClaw · 🛰️ Prime Agent · ⚡ OpenCode
 
 How closely tmon can track each one depends on the agent's own state
 surface. Agents that publish live state files (Grok, Hermes, Codex CLI,
 Cline, CodeBuddy, Aider, OpenClaw, Prime Agent) or accept lifecycle hooks
 (Claude Code, Cursor, Copilot, Windsurf, Grok, Hermes approvals, Prime
-Agent's extension) give tmon authoritative
+Agent's extension, OpenCode's plugin) give tmon authoritative
 working / blocked / idle signals; everyone else falls back to the CPU/IO and
 pane-content heuristics. The matrix below shows which features each agent's
 connector provides:
@@ -95,6 +95,7 @@ connector provides:
 | Aider | native (`.aider.chat.history.md`) | working | — | editing | — | — |
 | OpenClaw | native (`~/.openclaw` + gateway lock) | gateway | — | gateway · N active sessions | — | — |
 | Prime Agent | native (daemon list + session JSONL) + hooks (extension) | exact | — | needs:input · tool · model | ✓ | ✓ + window % |
+| OpenCode | hooks (plugin) | exact | ✓ | tool · permission | ✓ | ✓ + window % |
 
 **Status** is how precisely tmon knows the working / blocked / idle state:
 `exact` from the agent's own signals, a partial signal (`working`, `idle`,
@@ -159,7 +160,11 @@ status. Codex is read natively from its session rollouts without hooks;
 installing them (and trusting them in-session via `/hooks`) adds tool and
 permission detail on top. Prime Agent's hooks are a single hot-reloadable
 extension (`~/.prime/agent/extensions/tmon-status.ts`; apply with `/reload`)
-instead of shell hooks. Without hooks, the Cursor/Copilot native fallback
+instead of shell hooks. OpenCode's hooks are likewise a single auto-loaded
+plugin (`~/.config/opencode/plugins/tmon-opencode.ts`) — opencode calls its
+hook mechanism plugins, and the plugin is a passive observer that writes
+status, running tool, title, and the latest context-usage snapshot. Without
+hooks, the Cursor/Copilot native fallback
 only reports the agent as idle; other agents still use CPU/IO heuristics
 across status refreshes.
 
@@ -802,7 +807,7 @@ or check the [connector matrix](#supported-agents)). When in doubt,
 Because they respect you. Cherish it.
 
 **Does it work with Claude Code? Codex? Cursor?**
-Eleven agents and counting — see [Supported agents](#supported-agents).
+Thirteen agents and counting — see [Supported agents](#supported-agents).
 
 **Can I use it without tmux?**
 No — but `tmon status --json` feeds any status bar that can run a command.

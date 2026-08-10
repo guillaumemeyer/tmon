@@ -52,6 +52,9 @@ var Signatures = []Signature{
 	{"OpenClaw", re(`openclaw-gateway`)},
 	{"OpenClaw", re(`openclaw (agent|chat|run|gateway)`)},
 	{"Prime", re(`^prime-agent( |$)`)},
+	{"OpenCode", re(`^opencode( |$)`)},
+	{"OpenCode", re(`/opencode( |$)`)},
+	{"OpenCode", re(`opencode (run|serve|tui)`)},
 }
 
 func re(p string) *regexp.Regexp { return regexp.MustCompile(p) }

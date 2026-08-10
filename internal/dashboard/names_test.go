@@ -16,6 +16,7 @@ func TestAgentIdentityColor(t *testing.T) {
 		"Aider":     "#A3E635",
 		"OpenClaw":  "#FB7185",
 		"Prime":     "#8B5CF6",
+		"OpenCode":  "#F59E0B",
 	}
 	for label, color := range want {
 		if got := agentIdentityColor(label); got != color {

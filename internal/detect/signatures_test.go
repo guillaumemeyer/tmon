@@ -62,6 +62,12 @@ func TestMatchLabel(t *testing.T) {
 		"prime-agent":               "Prime",
 		"prime-agent --interactive": "Prime",
 		"prime-agent --version":     "Prime",
+		// OpenCode
+		"opencode":                        "OpenCode",
+		"opencode run":                    "OpenCode",
+		"/home/me/.opencode/bin/opencode": "OpenCode", // path-invoked binary
+		"/usr/local/bin/opencode serve":   "OpenCode",
+		"opencode tui --agent plan":       "OpenCode",
 	}
 
 	for cmdline, want := range positives {
@@ -84,6 +90,9 @@ func TestMatchLabel(t *testing.T) {
 		"hermes-agent",              // hyphenated form isn't in the table
 		"prime-agentx",              // no space/end after "prime-agent"
 		"notprime-agent",            // no start anchor before "prime-agent"
+		"opencoding",                // no space/end after "opencode"
+		"myopencode",                // no start/slash anchor before "opencode"
+		"grep opencode",             // "opencode" mid-string without a slash anchor
 		"claudecode",                // no hyphen, no anchors
 		"codex-cli",                 // bare word: /codex-cli/ needs slashes
 		"/usr/bin/grok run",         // "grok run" isn't a hyphenated form

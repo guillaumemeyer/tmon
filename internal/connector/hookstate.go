@@ -25,11 +25,18 @@ import (
 	"github.com/guillaumemeyer/tmon/internal/proc"
 )
 
-// hookState is the JSON the hook script writes per session.
+// hookState is the JSON the hook script writes per session. The status,
+// detail and cwd fields come from every agent; tokens/model/title are
+// optional enrichment (currently written only by opencode's plugin — the
+// latest assistant-message context snapshot and the model it ran) and are
+// zero/empty for the others.
 type hookState struct {
 	Status string `json:"status"`
 	Detail string `json:"detail"`
 	CWD    string `json:"cwd"`
+	Tokens int64  `json:"tokens,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Title  string `json:"title,omitempty"`
 }
 
 // hookSessionFile is one parsed hook state file.
@@ -38,18 +45,21 @@ type hookSessionFile struct {
 	status agent.Status
 	detail string
 	cwd    string // short form, matching detect's CWD display
+	tokens int64
+	model  string
+	title  string
 }
 
-// hookDirExists reports whether any hook state has been written for agent.
-func hookDirExists(cfg config.Config, agent string) bool {
-	fi, err := os.Stat(filepath.Join(cfg.HookStateDir, agent))
+// hookDirExists reports whether any hook state has been written for name.
+func hookDirExists(cfg config.Config, name string) bool {
+	fi, err := os.Stat(filepath.Join(cfg.HookStateDir, name))
 	return err == nil && fi.IsDir()
 }
 
 // pairHookSessions reads the hook state files for one agent and pairs them
 // with running processes of the matching detect label.
-func pairHookSessions(cfg config.Config, agent, label string) ([]Record, error) {
-	files, err := readHookSessionFiles(filepath.Join(cfg.HookStateDir, agent))
+func pairHookSessions(cfg config.Config, name, label string) ([]Record, error) {
+	files, err := readHookSessionFiles(filepath.Join(cfg.HookStateDir, name))
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
@@ -67,6 +77,9 @@ func pairHookSessions(cfg config.Config, agent, label string) ([]Record, error) 
 			Detail: f.detail,
 			CWD:    f.cwd,
 			At:     fileModTime(f.path), // freshness = last hook event
+			Title:  f.title,
+			Model:  f.model,
+			Usage:  agent.Usage{TokensUsed: f.tokens},
 		})
 	}
 	return recs, nil
@@ -107,7 +120,10 @@ func readHookSessionFiles(dir string) ([]hookSessionFile, error) {
 		if cwd != "" {
 			cwd = proc.CWDShort(cwd)
 		}
-		files = append(files, hookSessionFile{path: path, status: status, detail: hs.Detail, cwd: cwd})
+		files = append(files, hookSessionFile{
+			path: path, status: status, detail: hs.Detail, cwd: cwd,
+			tokens: hs.Tokens, model: hs.Model, title: hs.Title,
+		})
 	}
 	return files, nil
 }
