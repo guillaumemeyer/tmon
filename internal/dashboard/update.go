@@ -340,12 +340,13 @@ func (m Model) handleThemeKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 // handleMouse maps mouse events: drag the │ separator to resize the preview,
-// or left-click an agent row to focus its pane (same as Enter). Clicks on
-// chrome rows, the preview panel body, and blank padding are ignored. The
-// theme selector is keyboard-only, and while the message composer is open
-// the mouse is inert (the textarea is typed at, not clicked). Screen
-// coordinates are shifted one cell in from each edge first, because the
-// popup's rounded border is drawn inside the canvas.
+// or left-click an agent row to open its preview + details. A second press
+// on the same cell inside doubleClickWindow teleports to that pane (same as
+// Enter). Clicks on chrome rows, the preview panel body, and blank padding
+// are ignored. The theme selector is keyboard-only, and while the message
+// composer is open the mouse is inert (the textarea is typed at, not
+// clicked). Screen coordinates are shifted one cell in from each edge
+// first, because the popup's rounded border is drawn inside the canvas.
 func (m Model) handleMouse(msg tea.MouseMsg) (Model, tea.Cmd) {
 	if m.themeMode || m.composing {
 		return m, nil
@@ -429,7 +430,15 @@ func (m Model) handleMouse(msg tea.MouseMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.clickAgentAt(bodyRow) {
-			return m.focusSelected()
+			// One press selects the agent and opens its preview + details;
+			// a second press on the same cell inside the double-click
+			// window teleports to the pane (same as Enter).
+			if mse.X == m.lastClickX && mse.Y == m.lastClickY &&
+				time.Since(m.lastClickAt) <= doubleClickWindow {
+				m.lastClickAt = time.Time{} // disarm: a third press starts a fresh click
+				return m.focusSelected()
+			}
+			m.lastClickX, m.lastClickY, m.lastClickAt = mse.X, mse.Y, time.Now()
 		}
 		return m, nil
 	}

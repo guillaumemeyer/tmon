@@ -25,7 +25,7 @@ dashboard — or just **click the status bar indicator**.
 - 🚦 **Status bar** — the whole zoo on one compact, color-coded line: 🤖 your fleet, 🚨 blocked (*"waiting for you — it has opinions"*), ⚡ working (*"in flow, do not disturb"*), 💤 idle (*"napping between thoughts"*). Click it to open the dashboard.
 - 🖼️ **Pane highlighting** — agent panes wear a status-colored border strip (🚨 blocked, ⚡ working), so the needy ones stand out without reading a single line of output.
 - 🚨 **Blocked? You'll know.** — a red 🚨 means an agent is waiting on *you*; no more silent standoffs with Claude.
-- 🚀 **Teleport** — `Enter` (or a click) in the dashboard drops you straight into the agent's pane. No more `tmux list-panes` archaeology.
+- 🚀 **Teleport** — `Enter` (or a double-click) in the dashboard drops you straight into the agent's pane; a single click opens its preview and details without moving you. No more `tmux list-panes` archaeology.
 - 📊 **Three dashboard views** — flat list, grouped by project, or grouped by status. Press `v` to switch; the choice sticks.
 - 🔍 **Fuzzy search** — Telescope-style matching over names, directories, branches, PR numbers, and even pane content.
 - 📊 **Context gauges** — a live progress bar shows each agent's context window filling up, with a ⚠️ before it goes supernova.

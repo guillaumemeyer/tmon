@@ -662,7 +662,7 @@ func click(x, y int) tea.MouseClickMsg {
 	return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
 }
 
-func TestMouseClickFocusesAgent(t *testing.T) {
+func TestMouseClickSelectsAgentAndDoubleClickFocuses(t *testing.T) {
 	old := capturePane
 	capturePane = func(p string) string { return "x" }
 	t.Cleanup(func() { capturePane = old })
@@ -678,27 +678,61 @@ func TestMouseClickFocusesAgent(t *testing.T) {
 		return nil
 	}
 
-	// Body rows: each agent spans four (name, cwd, pane, usage). Clicking
-	// any of an agent's rows selects it and focuses its pane: y 4-7 = Grok,
-	// y 8-11 = Claude, y 12-15 = Codex (below the top border and the
-	// mainHeaderHeight-row wordmark + divider).
+	// Body rows: each agent spans four (name, cwd, pane, usage). A single
+	// press on any of an agent's rows selects it and opens its preview +
+	// details; it never teleports. y 4-7 = Grok, y 8-11 = Claude, y 12-15 =
+	// Codex (below the top border and the mainHeaderHeight-row wordmark +
+	// divider).
+	m = applyMsg(t, m, click(2, 4))
+	if focused != "" {
+		t.Fatalf("single click Grok: focused %q, want no focus", focused)
+	}
+	if r := m.selectedRow(); r == nil || r.Label != "Grok" {
+		t.Fatalf("single click Grok: selected %+v, want Grok", r)
+	}
+
+	// A second press on the same cell inside the double-click window
+	// teleports to the pane.
 	m = applyMsg(t, m, click(2, 4))
 	if focused != "main:0.0" {
-		t.Fatalf("click Grok: focused %q, want main:0.0", focused)
+		t.Fatalf("double click Grok: focused %q, want main:0.0", focused)
 	}
 
+	// The gesture disarms after firing: a third press is a fresh single
+	// click again, so it must not re-teleport.
+	focused = ""
+	m = applyMsg(t, m, click(2, 4))
+	if focused != "" {
+		t.Fatalf("post-double single click: focused %q, want no focus", focused)
+	}
+
+	// A single press on another agent selects it without teleporting.
+	focused = ""
+	m = applyMsg(t, m, click(2, 8))
+	if focused != "" {
+		t.Fatalf("single click Claude: focused %q, want no focus", focused)
+	}
+	if r := m.selectedRow(); r == nil || r.Label != "Claude" {
+		t.Fatalf("single click Claude: selected %+v, want Claude", r)
+	}
 	m = applyMsg(t, m, click(2, 8))
 	if focused != "main:0.1" {
-		t.Fatalf("click Claude: focused %q, want main:0.1", focused)
+		t.Fatalf("double click Claude: focused %q, want main:0.1", focused)
 	}
 
+	// Codex, same pattern.
+	focused = ""
+	m = applyMsg(t, m, click(2, 12))
+	if focused != "" {
+		t.Fatalf("single click Codex: focused %q, want no focus", focused)
+	}
 	m = applyMsg(t, m, click(2, 12))
 	if focused != "side:3.0" {
-		t.Fatalf("click Codex: focused %q, want side:3.0", focused)
+		t.Fatalf("double click Codex: focused %q, want side:3.0", focused)
 	}
 }
 
-func TestMouseClickOnStatsLine(t *testing.T) {
+func TestMouseClickOnStatsLineSelectsAndDoubleClickFocuses(t *testing.T) {
 	old := capturePane
 	capturePane = func(p string) string { return "x" }
 	t.Cleanup(func() { capturePane = old })
@@ -716,20 +750,43 @@ func TestMouseClickOnStatsLine(t *testing.T) {
 		return nil
 	}
 
-	// Rows are uniform (4 lines) whether or not usage is present, so a click
-	// on any line of an agent's block selects that agent: y 4-7 = Grok,
-	// y 8-11 = Claude, y 12-15 = Codex.
+	// Rows are uniform (4 lines) whether or not usage is present, so a
+	// press on any line of an agent's block selects that agent: y 4-7 =
+	// Grok, y 8-11 = Claude, y 12-15 = Codex. A single press selects and
+	// opens the preview; a second press on the same cell teleports.
+	m = applyMsg(t, m, click(2, 4))
+	if focused != "" {
+		t.Fatalf("single click stats line: focused %q, want no focus", focused)
+	}
+	if r := m.selectedRow(); r == nil || r.Label != "Grok" {
+		t.Fatalf("single click stats line: selected %+v, want Grok", r)
+	}
 	m = applyMsg(t, m, click(2, 4))
 	if focused != "main:0.0" {
-		t.Fatalf("click stats line: focused %q, want main:0.0", focused)
+		t.Fatalf("double click stats line: focused %q, want main:0.0", focused)
+	}
+
+	focused = ""
+	m = applyMsg(t, m, click(2, 8))
+	if focused != "" {
+		t.Fatalf("single click Claude after stats line: focused %q, want no focus", focused)
+	}
+	if r := m.selectedRow(); r == nil || r.Label != "Claude" {
+		t.Fatalf("single click Claude after stats line: selected %+v, want Claude", r)
 	}
 	m = applyMsg(t, m, click(2, 8))
 	if focused != "main:0.1" {
-		t.Fatalf("click Claude after stats line: focused %q, want main:0.1", focused)
+		t.Fatalf("double click Claude after stats line: focused %q, want main:0.1", focused)
+	}
+
+	focused = ""
+	m = applyMsg(t, m, click(2, 12))
+	if focused != "" {
+		t.Fatalf("single click Codex after stats line: focused %q, want no focus", focused)
 	}
 	m = applyMsg(t, m, click(2, 12))
 	if focused != "side:3.0" {
-		t.Fatalf("click Codex after stats line: focused %q, want side:3.0", focused)
+		t.Fatalf("double click Codex after stats line: focused %q, want side:3.0", focused)
 	}
 }
 
@@ -772,7 +829,7 @@ func TestMouseClickIgnoresHeadersAndChrome(t *testing.T) {
 	}
 }
 
-func TestMouseClickFocusesInSearchFlatList(t *testing.T) {
+func TestMouseClickSelectsInSearchAndDoubleClickFocuses(t *testing.T) {
 	f := &fakeLoader{data: Data{Rows: testRows()}}
 	m := New(f.load, true)
 	m = applyMsg(t, m, initMsg{})
@@ -794,9 +851,18 @@ func TestMouseClickFocusesInSearchFlatList(t *testing.T) {
 	if len(m.agentList.Items()) != 1 {
 		t.Fatalf("filtered items = %d, want 1", len(m.agentList.Items()))
 	}
+	// A single press in the search list selects without teleporting.
+	m = applyMsg(t, m, click(2, 4))
+	if focused != "" {
+		t.Fatalf("single click in search list: focused %q, want no focus", focused)
+	}
+	if r := m.selectedRow(); r == nil || r.Label != "Codex" {
+		t.Fatalf("single click in search list: selected %+v, want Codex", r)
+	}
+	// A second press on the same cell teleports.
 	m = applyMsg(t, m, click(2, 4))
 	if focused != "side:3.0" {
-		t.Fatalf("click in search list: focused %q, want side:3.0", focused)
+		t.Fatalf("double click in search list: focused %q, want side:3.0", focused)
 	}
 }
 

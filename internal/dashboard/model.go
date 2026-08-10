@@ -20,6 +20,10 @@ import (
 // Refresh cadence, matching the bash popup.
 const refreshInterval = 1500 * time.Millisecond // between auto-refresh ticks
 
+// doubleClickWindow is the longest gap between two presses on the same
+// agent cell that still counts as a double-click (teleport to the pane).
+const doubleClickWindow = 500 * time.Millisecond
+
 // Row is one detected agent and the pane data the popup shows about it.
 type Row struct {
 	PID           int
@@ -78,6 +82,13 @@ type Model struct {
 	ggArmed             bool              // first g of the gg double-press: jump the preview to the top
 	previewWrap         bool              // fit-to-width: wrap captured lines to the preview width
 	previewWrapWidth    int               // preview width the viewport content is wrapped at (0 = raw)
+
+	// lastClick records the previous single press on an agent row, so a
+	// second press on the same cell inside doubleClickWindow becomes a
+	// double-click (teleport to the pane). A zero lastClickAt disarms the
+	// gesture; positions are in content coordinates (inside the border).
+	lastClickX, lastClickY int
+	lastClickAt            time.Time
 
 	// composing is true while the message composer is open (pressed s with
 	// a panned agent selected). compose is the bubbles textarea holding the
