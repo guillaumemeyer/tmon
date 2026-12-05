@@ -48,6 +48,12 @@ var Signatures = []Signature{
 	{"Hermes", re(`^hermes( |$)`)},
 	{"Hermes", re(`/hermes( |$)`)},
 	{"Hermes", re(`hermes (agent|chat|run)`)},
+	// Hermes ships a shell shim that execs a bundled Python launcher:
+	//   python3 -I -c '<launcher script>' --tui
+	// argv[0] is python3, so the signatures above miss it. The inlined
+	// launcher always imports hermes_cli.main; the messaging gateway uses
+	// the same launcher and is dropped by isHermesGatewayCmd below.
+	{"Hermes", re(`hermes_cli\.main`)},
 	{"OpenClaw", re(`^openclaw( |$)`)},
 	{"OpenClaw", re(`openclaw-gateway`)},
 	{"OpenClaw", re(`openclaw (agent|chat|run|gateway)`)},

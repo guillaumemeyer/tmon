@@ -101,6 +101,7 @@ func writeHermesStateDB(t *testing.T, home string, s hermesSession, lastMsgAt in
 		CREATE TABLE sessions (
 			id TEXT PRIMARY KEY,
 			source TEXT NOT NULL,
+			created_source TEXT,
 			title TEXT,
 			model TEXT,
 			cwd TEXT,
@@ -125,9 +126,9 @@ func writeHermesStateDB(t *testing.T, home string, s hermesSession, lastMsgAt in
 		t.Fatal(err)
 	}
 	_, err = db.Exec(
-		`INSERT INTO sessions (id, source, title, model, cwd, input_tokens, output_tokens, cache_read_tokens, api_call_count, started_at, ended_at, archived)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
-		s.ID, s.Source, s.Title, s.Model, s.CWD, s.InTokens, s.OutTokens, s.CacheRead, s.APICalls, s.StartedAt,
+		`INSERT INTO sessions (id, source, created_source, title, model, cwd, input_tokens, output_tokens, cache_read_tokens, api_call_count, started_at, ended_at, archived)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+		s.ID, s.Source, s.CreatedSource, s.Title, s.Model, s.CWD, s.InTokens, s.OutTokens, s.CacheRead, s.APICalls, s.StartedAt,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -329,6 +330,113 @@ func TestHermesCLISessionTitleProfileModel(t *testing.T) {
 	}
 	if r.Status != agent.StatusIdle {
 		t.Errorf("Status = %s, want idle (no recent messages)", r.Status)
+	}
+}
+
+// insertHermesSession adds one open session row to a fixture state.db.
+func insertHermesSession(t *testing.T, home string, s hermesSession) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(home, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(
+		`INSERT INTO sessions (id, source, created_source, title, model, cwd, input_tokens, output_tokens, cache_read_tokens, api_call_count, started_at, ended_at, archived)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)`,
+		s.ID, s.Source, s.CreatedSource, s.Title, s.Model, s.CWD, s.InTokens, s.OutTokens, s.CacheRead, s.APICalls, s.StartedAt,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Newer Hermes stores a local TUI session as source='local' with the
+// creating surface in created_source. The connector must read those rows
+// and must not pair a local row created by the messaging gateway.
+func TestHermesLocalTUISessionPairs(t *testing.T) {
+	home := hermesFixtureHome(t)
+	now := float64(time.Now().Unix())
+	writeHermesStateDB(t, home, hermesSession{
+		ID: "gateway", Source: "local", CreatedSource: "telegram",
+		Title: "Gateway chat", CWD: "/home/u/code", StartedAt: now,
+	}, 0)
+	insertHermesSession(t, home, hermesSession{
+		ID: "tui", Source: "local", CreatedSource: "tui",
+		Title: "TUI chat", Model: "deepseek-v4-flash", CWD: "/home/u/code",
+		InTokens: 500, StartedAt: now - 60,
+	})
+	stubHermesProcs(t, []hermesProc{{
+		pid: 11, cmdline: "python3 -I -c from hermes_cli.main import main --tui",
+		cwdFull: "/home/u/code", cwd: "u/code", envHome: home,
+	}})
+
+	recs, err := (Hermes{}).Probe(hermesTestCfg(t))
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("recs=%+v err=%v", recs, err)
+	}
+	if recs[0].Title != "TUI chat" {
+		t.Errorf("Title = %q, want TUI chat (source='local' + created_source='tui')", recs[0].Title)
+	}
+	if recs[0].Usage.TokensUsed != 500 {
+		t.Errorf("TokensUsed = %d, want 500", recs[0].Usage.TokensUsed)
+	}
+}
+
+// Older state.db layouts predate created_source and store the surface in
+// source itself. The connector must keep working on them.
+func TestHermesLegacySourceSchema(t *testing.T) {
+	home := hermesFixtureHome(t)
+	db, err := sql.Open("sqlite", filepath.Join(home, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`
+		CREATE TABLE sessions (
+			id TEXT PRIMARY KEY,
+			source TEXT NOT NULL,
+			title TEXT,
+			model TEXT,
+			cwd TEXT,
+			input_tokens INTEGER DEFAULT 0,
+			output_tokens INTEGER DEFAULT 0,
+			cache_read_tokens INTEGER DEFAULT 0,
+			api_call_count INTEGER DEFAULT 0,
+			started_at REAL NOT NULL,
+			ended_at REAL,
+			archived INTEGER DEFAULT 0
+		);
+		CREATE TABLE messages (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			session_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			content TEXT,
+			timestamp REAL NOT NULL,
+			active INTEGER DEFAULT 1
+		);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(
+		`INSERT INTO sessions (id, source, title, model, cwd, started_at) VALUES ('legacy', 'tui', 'Legacy TUI', 'm', '/home/u', ?)`,
+		float64(time.Now().Unix()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubHermesProcs(t, []hermesProc{{
+		pid: 12, cmdline: "hermes --tui",
+		cwdFull: "/home/u", cwd: "home/u", envHome: home,
+	}})
+
+	recs, err := (Hermes{}).Probe(hermesTestCfg(t))
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("recs=%+v err=%v", recs, err)
+	}
+	if recs[0].Title != "Legacy TUI" {
+		t.Errorf("Title = %q, want Legacy TUI (source='tui' on a pre-created_source schema)", recs[0].Title)
 	}
 }
 

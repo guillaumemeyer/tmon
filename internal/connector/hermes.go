@@ -330,17 +330,56 @@ func readActiveProfile(root string) string {
 // ─── sessions (state.db) ─────────────────────────────────────────────────────
 
 type hermesSession struct {
-	ID        string
-	Title     string
-	Model     string
-	CWD       string
-	Source    string
-	InTokens  int64
-	OutTokens int64
-	CacheRead int64
-	APICalls  int64
-	StartedAt float64
-	LastMsgAt int64 // unix seconds of newest message; 0 if unknown
+	ID            string
+	Title         string
+	Model         string
+	CWD           string
+	Source        string
+	CreatedSource string // newer schemas: the surface that created a source='local' row
+	InTokens      int64
+	OutTokens     int64
+	CacheRead     int64
+	APICalls      int64
+	StartedAt     float64
+	LastMsgAt     int64 // unix seconds of newest message; 0 if unknown
+}
+
+// hermesLocalSourceFilter selects open local CLI/TUI session rows. Newer
+// Hermes writes local TUI sessions as source='local' with the creating
+// surface in created_source; older schemas write source='cli'/'tui'
+// directly. created_source is absent on those older schemas, so the filter
+// adapts to the database instead of failing the whole query.
+func hermesLocalSourceFilter(db *sql.DB) string {
+	if hermesHasColumn(db, "sessions", "created_source") {
+		return "source IN ('cli', 'tui') OR (source = 'local' AND created_source IN ('cli', 'tui'))"
+	}
+	return "source IN ('cli', 'tui')"
+}
+
+// hermesHasColumn reports whether table has the named column.
+func hermesHasColumn(db *sql.DB, table, column string) bool {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			cid     int
+			name    string
+			ctype   string
+			notNull int
+			dflt    sql.NullString
+			pk      int
+		)
+		if rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk) != nil {
+			return false
+		}
+		if name == column {
+			return true
+		}
+	}
+	return false
 }
 
 func loadHermesLocalSessions(home string) []hermesSession {
@@ -370,7 +409,7 @@ func loadHermesLocalSessions(home string) []hermesSession {
 		       COALESCE(started_at, 0)
 		FROM sessions
 		WHERE ended_at IS NULL
-		  AND source IN ('cli', 'tui')
+		  AND (` + hermesLocalSourceFilter(db) + `)
 		  AND COALESCE(archived, 0) = 0
 		ORDER BY started_at DESC
 	`)

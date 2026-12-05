@@ -51,6 +51,10 @@ func TestMatchLabel(t *testing.T) {
 		"hermes":                    "Hermes",
 		"hermes agent --task plan":  "Hermes",
 		"/usr/local/bin/hermes run": "Hermes",
+		// Bundled Python launcher: argv[0] is python3, the marker lives in
+		// the inlined -c script.
+		"/home/u/.hermes/tools/python-3/bin/python3 -I -c from hermes_cli.main import main --tui --tui": "Hermes",
+		"python3 -I -c import hermes_cli.main": "Hermes",
 		// OpenClaw
 		"openclaw":                  "OpenClaw",
 		"openclaw chat":             "OpenClaw",
@@ -100,6 +104,7 @@ func TestMatchLabel(t *testing.T) {
 		"node server.js",            // unrelated node process
 		"tmux",                      // obviously not an agent
 		"CLAUDE",                    // detection is case-sensitive, like bash
+		"python3 -c from acp_adapter.entry import main", // Hermes ACP adapter, not a CLI/TUI
 	}
 	for _, cmdline := range negatives {
 		if got := MatchLabel(cmdline); got != "" {
