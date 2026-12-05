@@ -33,6 +33,7 @@ var probes = []Probe{
 	{Key: "codex", Label: "Codex", Run: probeCodex},
 	{Key: "hermes", Label: "Hermes", Run: probeHermes},
 	{Key: "prime", Label: "Prime", Run: probePrime},
+	{Key: "opencode", Label: "OpenCode", Run: probeOpenCode},
 }
 
 // runQuotaProbes probes every source and returns the quota map. A failing
